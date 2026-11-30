@@ -19,6 +19,23 @@ const getQueryInput = (req: Request, transformer: TRPCCombinedDataTransformer) =
 }
 
 const getMutationInput = async (req: Request, transformer: TRPCCombinedDataTransformer) => {
+  const contentType = req.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
+
+  if (contentType === 'multipart/form-data') {
+    return req.formData()
+  }
+
+  if (contentType === 'application/octet-stream') {
+    return req.blob()
+  }
+
+  if (contentType && contentType !== 'application/json') {
+    throw new TRPCError({
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+      message: `Unsupported content-type "${contentType}"`,
+    })
+  }
+
   const bodyText = await req.text()
   if (bodyText.length === 0) return undefined
   const body = JSON.parse(bodyText)

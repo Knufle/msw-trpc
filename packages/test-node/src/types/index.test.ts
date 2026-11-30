@@ -37,12 +37,12 @@ describe('proxy returned by createMswTrpc', () => {
   })
 
   test('should interpret procedure without return as void', () => {
-    mswTrpc.noReturn.mutation((input) => {
+    mswTrpc.noReturn.mutation(() => {
       return
     })
     expectTypeOf(mswTrpc.noReturn.mutation).toEqualTypeOf<
       (handler: ({ input }: { input: void }) => PromiseOrValue<void>) => RequestHandler
-    >
+    >()
   })
 
   describe('with merged routers', () => {

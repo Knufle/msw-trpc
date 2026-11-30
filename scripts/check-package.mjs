@@ -60,6 +60,10 @@ try {
           assert.match(url, /^https:\\/\\//, 'Published README URLs must be absolute: ' + url);
         }
         const handlers = createTRPCMsw({ links: [httpLink({ url: 'https://example.test/trpc' })] });
+        assert.match(readme, /@trpc\\/tanstack-react-query/, 'Published README must document TanStack Query support');
+        assert.match(readme, /\\{ json, meta \\}/, 'Published README must explain the SuperJSON envelope');
+        assert.match(readme, /FormData/, 'Published README must document FormData mutation input');
+        assert.match(readme, /application\\/octet-stream/, 'Published README must document binary mutation input');
         const query = handlers.user.query(({ input }) => ({ id: input }));
         assert.ok(query instanceof RequestHandler, 'Handler must use the consumer MSW instance');
         const response = await getResponse([query], new Request('https://example.test/trpc/user?input=%22test%22'));
@@ -72,6 +76,35 @@ try {
           body: JSON.stringify('Alice'),
         }));
         assert.deepEqual(await created.json(), { result: { data: { name: 'Alice' } } });
+        const uploadForm = handlers.uploadForm.mutation(({ input }) => {
+          assert.ok(input instanceof FormData);
+          return { filename: input.get('filename') };
+        });
+        const form = new FormData();
+        form.set('filename', 'report.csv');
+        const uploadedForm = await getResponse([uploadForm], new Request('https://example.test/trpc/uploadForm', {
+          method: 'POST',
+          body: form,
+        }));
+        assert.deepEqual(await uploadedForm.json(), { result: { data: { filename: 'report.csv' } } });
+        const uploadBytes = handlers.uploadBytes.mutation(async ({ input }) => {
+          assert.ok(input instanceof Blob);
+          return { contents: await input.text() };
+        });
+        const uploadedBytes = await getResponse([uploadBytes], new Request('https://example.test/trpc/uploadBytes', {
+          method: 'POST',
+          headers: { 'content-type': 'application/octet-stream' },
+          body: new Blob(['package bytes']),
+        }));
+        assert.deepEqual(await uploadedBytes.json(), { result: { data: { contents: 'package bytes' } } });
+        const unsupported = handlers.uploadText.mutation(() => true);
+        const unsupportedResponse = await getResponse([unsupported], new Request('https://example.test/trpc/uploadText', {
+          method: 'POST',
+          headers: { 'content-type': 'text/plain' },
+          body: 'plain text',
+        }));
+        assert.equal(unsupportedResponse.status, 415);
+        assert.equal((await unsupportedResponse.json()).error.data.code, 'UNSUPPORTED_MEDIA_TYPE');
         const empty = handlers.deleteAllUsers.mutation(({ input }) => {
           assert.equal(input, undefined);
           return true;

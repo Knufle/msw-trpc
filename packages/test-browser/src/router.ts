@@ -2,6 +2,28 @@ import { initTRPC } from '@trpc/server'
 import SuperJSON from 'superjson'
 
 const t = initTRPC.create({ transformer: SuperJSON })
+const formDataParser = {
+  _input: undefined as unknown as FormData,
+  _output: undefined as unknown as FormData,
+  parse(input: unknown) {
+    if (!(input instanceof FormData)) {
+      throw new Error('Expected FormData')
+    }
+
+    return input
+  },
+}
+const octetInputParser = {
+  _input: undefined as unknown as Blob | Uint8Array,
+  _output: undefined as unknown as ReadableStream,
+  parse(input: unknown) {
+    if (!(input instanceof ReadableStream)) {
+      throw new Error('Expected ReadableStream')
+    }
+
+    return input
+  },
+}
 
 export interface User {
   id: string
@@ -43,6 +65,10 @@ const appRouter = t.router({
         name: input,
       } as User
     }),
+  uploadForm: t.procedure.input(formDataParser).mutation(({ input }) => ({
+    name: input.get('name'),
+  })),
+  uploadBytes: t.procedure.input(octetInputParser).mutation(async ({ input }) => new Response(input).text()),
 })
 
 export type AppRouter = typeof appRouter

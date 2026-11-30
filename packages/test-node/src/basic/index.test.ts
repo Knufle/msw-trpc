@@ -60,6 +60,44 @@ describe('with http link', () => {
       expect(result).toEqual(true)
     })
 
+    test('handle FormData mutation inputs properly', async () => {
+      server.use(
+        mswTrpc.uploadForm.mutation(({ input }) => {
+          expect(input).toBeInstanceOf(FormData)
+          return {
+            name: input.get('name'),
+            description: input.get('description'),
+          }
+        })
+      )
+
+      const input = new FormData()
+      input.set('name', 'report.csv')
+      input.set('description', 'Monthly report')
+
+      await expect(trpc.uploadForm.mutate(input)).resolves.toEqual({
+        name: 'report.csv',
+        description: 'Monthly report',
+      })
+    })
+
+    test('handle octet-stream mutation inputs properly', async () => {
+      server.use(
+        mswTrpc.uploadBytes.mutation(async ({ input }) => {
+          expect(input).toBeInstanceOf(Blob)
+          if (!(input instanceof Blob)) {
+            throw new Error('Expected Blob')
+          }
+
+          return input.text()
+        })
+      )
+
+      const input = new Uint8Array([72, 101, 108, 108, 111])
+
+      await expect(trpc.uploadBytes.mutate(input)).resolves.toBe('Hello')
+    })
+
     test('should intercept GET method for queries', async () => {
       server.use(mswTrpc.userById.query(() => ({ id: '1', name: 'Malo' })))
 

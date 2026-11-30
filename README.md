@@ -60,6 +60,11 @@ const server = setupServer(
 
 You can find examples of how to use it in the [test-react](https://github.com/Knufle/msw-trpc/blob/main/packages/test-react/package.json) package or in the [test-node](https://github.com/Knufle/msw-trpc/blob/main/packages/test-node/package.json) package.
 
+`@trpc/tanstack-react-query` is supported. It uses the same tRPC HTTP messages as the classic
+client, so the MSW handlers work with `createTRPCOptionsProxy` and standard React Query hooks.
+See the [browser integration test](https://github.com/Knufle/msw-trpc/blob/main/packages/test-browser/src/app.test.tsx)
+for a complete example.
+
 ## How it works
 
 `createTRPCMsw` returns a Proxy that infers types from your AppRouter
@@ -76,13 +81,52 @@ trpcMsw.myMutation.mutation(() => {})
 
 You need to pass a `httpLink` to the `createTRPCMsw` function like you would do with the tRPC client.
 
-You can pass an optional transformer like `superjson` to the `createTRPCMsw` function.
+You can pass an optional transformer like `superjson` to the `createTRPCMsw` function. Configure
+the same transformer on the tRPC client and on `createTRPCMsw`.
 
 ```typescript
 interface TRPCMswConfig {
   links: Link[]
   transformer?: TRPCCombinedDataTransformer
 }
+```
+
+```typescript
+import superjson from 'superjson'
+import { createTRPCClient, httpLink as clientHttpLink } from '@trpc/client'
+
+const transformer = superjson
+
+const client = createTRPCClient<AppRouter>({
+  links: [clientHttpLink({ transformer, url: 'http://localhost:3000/trpc' })],
+})
+
+const trpcMsw = createTRPCMsw<AppRouter>({
+  transformer,
+  links: [httpLink({ url: 'http://localhost:3000/trpc' })],
+})
+```
+
+A SuperJSON response intentionally contains a `{ json, meta }` envelope. The tRPC client
+deserializes that envelope; handlers and tests should not strip the `json` property or return
+only its contents, because doing so loses transformer metadata.
+
+Mutation inputs are decoded from their request `content-type`:
+
+- `application/json` values are parsed and input-transformed normally.
+- `multipart/form-data` values are passed to the handler as `FormData`.
+- `application/octet-stream` values are passed to the handler as `Blob`.
+- Empty bodies are passed as `undefined`.
+
+```typescript
+const handlers = [
+  trpcMsw.uploadForm.mutation(({ input }) => ({
+    filename: input.get('filename'),
+  })),
+  trpcMsw.uploadBytes.mutation(async ({ input }) => ({
+    contents: await input.text(),
+  })),
+]
 ```
 
 ## Requirements

@@ -28,7 +28,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec prettier --check .
+      - run: pnpm format-check
+      - run: pnpm lint
       - run: pnpm type-check
       - run: pnpm --filter @knufle/msw-trpc build
       - run: pnpm --filter test-browser exec playwright install --with-deps chromium

@@ -7,15 +7,18 @@
     "pnpm": ">=10"
   },
   "scripts": {
-    "format": "prettier --write .",
+    "format": "oxfmt . --write --threads=1",
+    "format-check": "oxfmt . --check --threads=1",
+    "lint": "oxlint . --quiet --threads=1",
     "type-check": "pnpm --workspace-concurrency=1 --filter \"./packages/**\" type-check",
     "test": "pnpm --workspace-concurrency=1 --filter \"./packages/**\" test --maxWorkers=1"
   },
   "devDependencies": {
     "@types/react": "19.1.2",
     "@types/react-dom": "19.1.2",
-    "prettier": "3.5.3",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
     "rimraf": "6.0.1",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   }
 }

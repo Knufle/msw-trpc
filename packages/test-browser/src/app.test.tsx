@@ -6,6 +6,7 @@ import { createTRPCMsw, httpLink } from '../../msw-trpc/src/index.ts'
 import type { PropsWithChildren } from 'react'
 import superjson from 'superjson'
 import { test } from './test.ts'
+import { trpcClient } from './trpc.ts'
 
 import type { AppRouter } from './router.ts'
 import { App } from './app.tsx'
@@ -51,5 +52,34 @@ describe('basics', () => {
     const div = page.getByText('Tutu')
 
     await expect.element(div).toBeInTheDocument()
+  })
+
+  test('with FormData mutations', async ({ worker }) => {
+    worker.use(
+      mswTrpc.uploadForm.mutation(({ input }) => {
+        expect(input).toBeInstanceOf(FormData)
+        return { name: input.get('name') }
+      })
+    )
+
+    const input = new FormData()
+    input.set('name', 'report.csv')
+
+    await expect(trpcClient.uploadForm.mutate(input)).resolves.toEqual({ name: 'report.csv' })
+  })
+
+  test('with octet-stream mutations', async ({ worker }) => {
+    worker.use(
+      mswTrpc.uploadBytes.mutation(async ({ input }) => {
+        expect(input).toBeInstanceOf(Blob)
+        if (!(input instanceof Blob)) {
+          throw new Error('Expected Blob')
+        }
+
+        return input.text()
+      })
+    )
+
+    await expect(trpcClient.uploadBytes.mutate(new Blob(['browser bytes']))).resolves.toBe('browser bytes')
   })
 })
