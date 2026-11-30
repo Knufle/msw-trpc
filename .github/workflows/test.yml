@@ -16,8 +16,14 @@ permissions:
 
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        msw-version: [2.4.9, 2.15.0, 3.0.3]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      MSW_VERSION: ${{ matrix.msw-version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,6 +34,14 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - if: matrix.msw-version != '3.0.3'
+        run: >-
+          pnpm
+          --filter @knufle/msw-trpc
+          --filter test-browser
+          --filter test-node
+          --filter test-react
+          update msw@${{ matrix.msw-version }} --save-exact
       - run: pnpm format-check
       - run: pnpm lint
       - run: pnpm type-check

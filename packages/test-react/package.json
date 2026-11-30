@@ -18,7 +18,7 @@
   "devDependencies": {
     "@testing-library/jest-dom": "6.6.3",
     "@testing-library/react": "16.3.0",
-    "happy-dom": "17.4.4",
+    "happy-dom": "21.0.4",
     "msw": "3.0.3",
     "vitest": "5.0.4"
   }

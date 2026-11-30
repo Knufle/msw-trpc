@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const packageDir = new URL('../packages/msw-trpc/', import.meta.url)
+const mswVersion = process.env.MSW_VERSION ?? '3.0.3'
 const manifest = JSON.parse(readFileSync(new URL('package.json', packageDir), 'utf8'))
 assert.equal(manifest.name, '@knufle/msw-trpc')
 assert.equal(manifest.dependencies.msw, undefined)
-assert.equal(manifest.peerDependencies.msw, '^3.0.0')
+assert.equal(manifest.peerDependencies.msw, '^2.4.9 || ^3.0.0')
 
 const directory = mkdtempSync(join(tmpdir(), 'msw-trpc-pack-'))
 try {
@@ -32,7 +33,7 @@ try {
       '--no-fund',
       '--package-lock=false',
       join(directory, packed.filename),
-      'msw@3.0.3',
+      `msw@${mswVersion}`,
       '@trpc/server@^11',
     ],
     { cwd: directory, stdio: 'inherit' }
@@ -164,7 +165,9 @@ try {
     ],
     { cwd: directory, stdio: 'inherit' }
   )
-  console.log(`${packed.name}@${packed.version}: tarball contents, consumer ESM imports and MSW 3 handlers passed`)
+  console.log(
+    `${packed.name}@${packed.version}: tarball contents, consumer ESM imports and MSW ${mswVersion} handlers passed`
+  )
 } finally {
   rmSync(directory, { recursive: true, force: true })
 }

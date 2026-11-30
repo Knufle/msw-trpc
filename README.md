@@ -14,9 +14,9 @@
 - Augments MSW with utils for tRPC.
 - Use it like you would use the tRPC client.
 - Merged routers supported !
-- Use `msw` v3
+- Use `msw` v2.4.9 or later, or v3
 
-This is an MSW 3 maintenance fork of [maloguertin/msw-trpc](https://github.com/maloguertin/msw-trpc),
+This is an MSW 2/3 maintenance fork of [maloguertin/msw-trpc](https://github.com/maloguertin/msw-trpc),
 originally authored by Malo Guertin. The handler API is unchanged. MSW is a peer dependency,
 so the handlers use your application's MSW installation rather than installing a second copy.
 
@@ -35,6 +35,9 @@ As someone who loves MSW and was already using it I wanted to keep using it inst
 ```bash
 npm i -D @knufle/msw-trpc msw@^3 @trpc/server@^11
 ```
+
+MSW 2.4.9 and later 2.x releases are also supported. Use `msw@^2.4.9` instead when the application
+has not migrated to MSW 3.
 
 **2. build your trpcMsw with createTRPCMsw.**
 
@@ -151,7 +154,7 @@ const handlers = [
 Peer dependencies:
 
 - [`tRPC`](https://github.com/trpc/trpc) server v11 must be installed.
-- [`msw`](https://github.com/mswjs/msw) v3 must be installed.
+- [`msw`](https://github.com/mswjs/msw) v2.4.9+ or v3 must be installed.
 - Node.js >=22.12.0, TypeScript >=5.9, and an ESM-compatible environment.
 
 Please note:
@@ -172,7 +175,8 @@ Replace imports from `msw-trpc` with `@knufle/msw-trpc`, or keep existing import
 ```
 
 When upgrading MSW itself, replace `onUnhandledRequest` with `onUnhandledFrame` and await
-`worker.stop()` in browser teardown. See the [MSW 3 release notes](https://github.com/mswjs/msw/releases/tag/v3.0.0).
+`worker.stop()` in browser teardown. MSW 2 consumers should retain `onUnhandledRequest`.
+See the [MSW 3 release notes](https://github.com/mswjs/msw/releases/tag/v3.0.0).
 
 ## Development and publishing
 

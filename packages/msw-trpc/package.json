@@ -1,7 +1,7 @@
 {
   "name": "@knufle/msw-trpc",
-  "version": "3.2.0",
-  "description": "Type-safe tRPC handlers for Mock Service Worker 3, forked from msw-trpc.",
+  "version": "3.3.0",
+  "description": "Type-safe tRPC handlers for Mock Service Worker 2 and 3, forked from msw-trpc.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "type": "module",
@@ -57,6 +57,6 @@
   },
   "peerDependencies": {
     "@trpc/server": "^11.0.0",
-    "msw": "^3.0.0"
+    "msw": "^2.4.9 || ^3.0.0"
   }
 }
