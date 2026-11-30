@@ -45,8 +45,9 @@ try {
       `
         import assert from 'node:assert/strict';
         import { readFileSync } from 'node:fs';
+        import { createTRPCClient, httpBatchLink as clientHttpBatchLink } from '@trpc/client';
         import { createTRPCMsw } from '@knufle/msw-trpc';
-        import { httpLink } from '@knufle/msw-trpc/links';
+        import { httpBatchLink, httpLink } from '@knufle/msw-trpc/links';
         import { getResponse, RequestHandler } from 'msw';
         import { setupServer } from 'msw/node';
         import { TRPCError } from '@trpc/server';
@@ -64,6 +65,7 @@ try {
         assert.match(readme, /\\{ json, meta \\}/, 'Published README must explain the SuperJSON envelope');
         assert.match(readme, /FormData/, 'Published README must document FormData mutation input');
         assert.match(readme, /application\\/octet-stream/, 'Published README must document binary mutation input');
+        assert.match(readme, /httpBatchLink/, 'Published README must document httpBatchLink support');
         const query = handlers.user.query(({ input }) => ({ id: input }));
         assert.ok(query instanceof RequestHandler, 'Handler must use the consumer MSW instance');
         const response = await getResponse([query], new Request('https://example.test/trpc/user?input=%22test%22'));
@@ -105,6 +107,27 @@ try {
         }));
         assert.equal(unsupportedResponse.status, 415);
         assert.equal((await unsupportedResponse.json()).error.data.code, 'UNSUPPORTED_MEDIA_TYPE');
+        const batchHandlers = createTRPCMsw({
+          links: [httpBatchLink({ url: 'https://example.test/trpc' })],
+        });
+        const batchClient = createTRPCClient({
+          links: [clientHttpBatchLink({ url: 'https://example.test/trpc' })],
+        });
+        const batchServer = setupServer(
+          batchHandlers.user.query(({ input }) => ({ id: input })),
+          batchHandlers.userName.query(({ input }) => 'User ' + input),
+        );
+        batchServer.listen({ onUnhandledFrame: 'error' });
+        try {
+          const [batchedUser, batchedName] = await Promise.all([
+            batchClient.user.query('batch-1'),
+            batchClient.userName.query('batch-2'),
+          ]);
+          assert.deepEqual(batchedUser, { id: 'batch-1' });
+          assert.equal(batchedName, 'User batch-2');
+        } finally {
+          batchServer.close();
+        }
         const empty = handlers.deleteAllUsers.mutation(({ input }) => {
           assert.equal(input, undefined);
           return true;

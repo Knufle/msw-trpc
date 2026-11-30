@@ -1,4 +1,4 @@
-import { createTRPCClient } from '@trpc/client'
+import { createTRPCClient, httpBatchLink as clientHttpBatchLink } from '@trpc/client'
 import { TRPCError } from '@trpc/server'
 import { TRPC_ERROR_CODE_KEY } from '@trpc/server/rpc'
 
@@ -8,7 +8,7 @@ import { describe, test, beforeAll, afterAll, expect, afterEach } from 'vitest'
 import { links } from './links.js'
 import { AppRouter, NestedAppRouter } from '../routers.js'
 import { createTRPCMsw } from '../../../msw-trpc/src/index.js'
-import { httpLink } from '../../../msw-trpc/src/links.js'
+import { httpBatchLink, httpLink } from '../../../msw-trpc/src/links.js'
 
 const mswLinks = [
   httpLink({
@@ -96,6 +96,103 @@ describe('with http link', () => {
       const input = new Uint8Array([72, 101, 108, 108, 111])
 
       await expect(trpc.uploadBytes.mutate(input)).resolves.toBe('Hello')
+    })
+
+    test('handles concurrent queries with httpBatchLink', async () => {
+      const batchMswTrpc = createTRPCMsw<AppRouter>({
+        links: [httpBatchLink({ url: 'http://localhost:3000/trpc' })],
+      })
+      const batchClient = createTRPCClient<AppRouter>({
+        links: [clientHttpBatchLink({ url: 'http://localhost:3000/trpc' })],
+      })
+
+      server.use(
+        batchMswTrpc.userById.query(({ input }) => ({ id: input, name: 'Malo' })),
+        batchMswTrpc.userNameById.query(({ input }) => `User ${input}`)
+      )
+
+      const [user, name] = await Promise.all([batchClient.userById.query('1'), batchClient.userNameById.query('2')])
+
+      expect(user).toEqual({ id: '1', name: 'Malo' })
+      expect(name).toBe('User 2')
+    })
+
+    test('handles concurrent mutations with httpBatchLink', async () => {
+      const batchMswTrpc = createTRPCMsw<AppRouter>({
+        links: [httpBatchLink({ url: 'http://localhost:3000/trpc' })],
+      })
+      const batchClient = createTRPCClient<AppRouter>({
+        links: [clientHttpBatchLink({ url: 'http://localhost:3000/trpc' })],
+      })
+
+      server.use(
+        batchMswTrpc.createUser.mutation(({ input }) => ({
+          id: input === 'Alice' ? '2' : '3',
+          name: input,
+        })),
+        batchMswTrpc.deleteAllUsers.mutation(() => true)
+      )
+
+      await expect(
+        Promise.all([
+          batchClient.createUser.mutate('Alice'),
+          batchClient.createUser.mutate('Robert'),
+          batchClient.deleteAllUsers.mutate(),
+        ])
+      ).resolves.toEqual([{ id: '2', name: 'Alice' }, { id: '3', name: 'Robert' }, true])
+    })
+
+    test('returns ordered success and error results from an httpBatchLink request', async () => {
+      const batchMswTrpc = createTRPCMsw<AppRouter>({
+        links: [httpBatchLink({ url: 'http://localhost:3000/trpc' })],
+      })
+      const batchClient = createTRPCClient<AppRouter>({
+        links: [clientHttpBatchLink({ url: 'http://localhost:3000/trpc' })],
+      })
+
+      server.use(
+        batchMswTrpc.userById.query(({ input }) => {
+          if (input === 'missing') {
+            throw new TRPCError({ code: 'NOT_FOUND', message: 'Missing user' })
+          }
+
+          return { id: input, name: 'Malo' }
+        })
+      )
+
+      const [success, failure] = await Promise.allSettled([
+        batchClient.userById.query('1'),
+        batchClient.userById.query('missing'),
+      ])
+
+      expect(success).toEqual({
+        status: 'fulfilled',
+        value: { id: '1', name: 'Malo' },
+      })
+      expect(failure).toMatchObject({
+        status: 'rejected',
+        reason: {
+          message: 'Missing user',
+          data: { code: 'NOT_FOUND', httpStatus: 404 },
+          meta: { response: expect.objectContaining({ status: 207 }) },
+        },
+      })
+    })
+
+    test('supports methodOverride POST for batched queries', async () => {
+      const batchMswTrpc = createTRPCMsw<AppRouter>({
+        links: [httpBatchLink({ url: 'http://localhost:3000/trpc', methodOverride: 'POST' })],
+      })
+      const batchClient = createTRPCClient<AppRouter>({
+        links: [clientHttpBatchLink({ url: 'http://localhost:3000/trpc', methodOverride: 'POST' })],
+      })
+
+      server.use(batchMswTrpc.userById.query(({ input }) => ({ id: input, name: 'Malo' })))
+
+      await expect(Promise.all([batchClient.userById.query('1'), batchClient.userById.query('2')])).resolves.toEqual([
+        { id: '1', name: 'Malo' },
+        { id: '2', name: 'Malo' },
+      ])
     })
 
     test('should intercept GET method for queries', async () => {
@@ -245,6 +342,24 @@ describe('with http link', () => {
       const user = await trpc.deeply.nested.createUser.mutate('Robert')
 
       expect(user).toEqual({ id: '2', name: 'Robert' })
+    })
+
+    test('batches nested procedures', async () => {
+      const batchMswTrpc = createTRPCMsw<NestedAppRouter>({
+        links: [httpBatchLink({ url: 'http://localhost:3000/trpc' })],
+      })
+      const batchClient = createTRPCClient<NestedAppRouter>({
+        links: [clientHttpBatchLink({ url: 'http://localhost:3000/trpc' })],
+      })
+
+      server.use(
+        batchMswTrpc.deeply.nested.userById.query(({ input }) => ({ id: input, name: 'Malo' })),
+        batchMswTrpc.deeply.nested.userNameById.query(({ input }) => `User ${input}`)
+      )
+
+      await expect(
+        Promise.all([batchClient.deeply.nested.userById.query('1'), batchClient.deeply.nested.userNameById.query('2')])
+      ).resolves.toEqual([{ id: '1', name: 'Malo' }, 'User 2'])
     })
 
     test('throwing error works', async () => {

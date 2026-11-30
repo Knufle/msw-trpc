@@ -51,6 +51,13 @@ const appRouter = t.router({
 
       return user
     }),
+  userNameById: t.procedure
+    .input((val: unknown) => {
+      if (typeof val === 'string') return val
+
+      throw new Error(`Invalid input: ${typeof val}`)
+    })
+    .query(({ input }) => userList.find((user) => user.id === input)?.name),
   createUser: t.procedure
     .input((val: unknown) => {
       if (typeof val === 'string') return val

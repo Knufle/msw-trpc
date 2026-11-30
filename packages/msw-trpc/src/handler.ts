@@ -5,6 +5,7 @@ import {
   TRPC_ERROR_CODES_BY_KEY,
   TRPC_ERROR_CODE_KEY,
   defaultTransformer,
+  getHTTPStatusCode,
   getHTTPStatusCodeFromError,
 } from '@trpc/server/unstable-core-do-not-import'
 
@@ -43,6 +44,76 @@ const getMutationInput = async (req: Request, transformer: TRPCCombinedDataTrans
   return transformer.input.deserialize(body)
 }
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const createProcedureUrl = (url: string, path: string) => `${url.replace(/\/$/, '')}/${path}`
+
+const getBatchPaths = (req: Request, baseUrl: string) => {
+  const requestUrl = new URL(req.url)
+  const basePath = new URL(baseUrl, requestUrl).pathname.replace(/\/$/, '')
+  return decodeURIComponent(requestUrl.pathname.slice(basePath.length + 1)).split(',')
+}
+
+const getBatchInputs = async (req: Request) => {
+  const value =
+    req.method === 'GET'
+      ? JSON.parse(new URL(req.url).searchParams.get('input') ?? '{}')
+      : ((await req.json()) ?? undefined)
+
+  if (value === undefined) {
+    return {}
+  }
+
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: '"input" needs to be an object when doing a batch call',
+    })
+  }
+
+  return value as Record<string, unknown>
+}
+
+const dispatchBatchRequest = async (req: Request, baseUrl: string) => {
+  const paths = getBatchPaths(req, baseUrl)
+  const inputs = await getBatchInputs(req)
+
+  const results = await Promise.all(
+    paths.map(async (path, index) => {
+      const childUrl = new URL(req.url)
+      const requestBase = new URL(baseUrl, req.url)
+      childUrl.pathname = `${requestBase.pathname.replace(/\/$/, '')}/${path}`
+      childUrl.searchParams.delete('batch')
+      childUrl.searchParams.delete('input')
+
+      const input = inputs[index]
+      let body: BodyInit | undefined
+
+      if (req.method === 'GET') {
+        if (input !== undefined) {
+          childUrl.searchParams.set('input', JSON.stringify(input))
+        }
+      } else {
+        body = input === undefined ? undefined : JSON.stringify(input)
+      }
+
+      const headers = new Headers(req.headers)
+      headers.delete('content-length')
+
+      const response = await fetch(childUrl, {
+        method: req.method,
+        headers,
+        body,
+        signal: req.signal,
+      })
+
+      return response.json()
+    })
+  )
+
+  return HttpResponse.json(results, { status: getHTTPStatusCode(results) })
+}
+
 const createTrpcHandler = (
   procedureType: 'query' | 'mutation',
   path: string,
@@ -70,15 +141,23 @@ const createTrpcHandler = (
     throw new Error('Handler is required for query and mutation procedures')
   }
 
-  if (handlerType === 'http') {
+  if (handlerType === 'http' || handlerType === 'httpBatch') {
     if (procedureType === 'query' || procedureType === 'mutation') {
-      const getInput = procedureType === 'query' ? getQueryInput : getMutationInput
+      const getInput = procedureType === 'mutation' || methodOverride === 'POST' ? getMutationInput : getQueryInput
       const httpHandler = procedureType === 'mutation' || methodOverride === 'POST' ? http.post : http.get
 
-      const urlRegex = new RegExp(`${url}/${path.replace('.', '[/.|.]')}$`)
+      const procedureUrl = createProcedureUrl(url, path)
+      const matcher =
+        handlerType === 'httpBatch'
+          ? new RegExp(`${escapeRegExp(url.replace(/\/$/, ''))}/(?:[^/,]+,)*${escapeRegExp(path)}(?:,[^/,]+)*$`)
+          : new RegExp(`${escapeRegExp(procedureUrl)}$`)
 
-      return httpHandler(urlRegex, async (params) => {
+      return httpHandler(matcher, async (params) => {
         try {
+          if (handlerType === 'httpBatch' && new URL(params.request.url).searchParams.get('batch') === '1') {
+            return await dispatchBatchRequest(params.request, url)
+          }
+
           const input = await getInput(params.request, transformer)
           const body = await handler!({ input }) // TS doesn't seem to understand that handler is defined here, despite the check above
           return HttpResponse.json({ result: { data: transformer.output.serialize(body) } })

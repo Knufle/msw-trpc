@@ -112,7 +112,7 @@ be reused.
 1. Change `packages/msw-trpc/package.json` to the new version.
 2. Commit and push the tested changes to `main`.
 3. In <https://github.com/Knufle/msw-trpc/releases/new>, create a matching tag such as
-   `v3.1.0` at that commit.
+   `v3.2.0` at that commit.
 4. Publish a **stable** release, not a draft or prerelease.
 5. Watch **Publish to npm** in Actions and verify the version on npm.
 

@@ -80,6 +80,23 @@ trpcMsw.myMutation.mutation(() => {})
 ## Config
 
 You need to pass a `httpLink` to the `createTRPCMsw` function like you would do with the tRPC client.
+Use the matching `httpBatchLink` helper when the application client uses tRPC's `httpBatchLink`.
+
+```typescript
+import { createTRPCClient, httpBatchLink as clientHttpBatchLink } from '@trpc/client'
+import { createTRPCMsw, httpBatchLink } from '@knufle/msw-trpc'
+
+const trpcMsw = createTRPCMsw<AppRouter>({
+  links: [httpBatchLink({ url: 'http://localhost:3000/trpc' })],
+})
+
+const client = createTRPCClient<AppRouter>({
+  links: [clientHttpBatchLink({ url: 'http://localhost:3000/trpc' })],
+})
+```
+
+Batching preserves operation order, supports both queries and mutations, preserves per-operation
+errors, and supports tRPC's `methodOverride: 'POST'` option.
 
 You can pass an optional transformer like `superjson` to the `createTRPCMsw` function. Configure
 the same transformer on the tRPC client and on `createTRPCMsw`.
@@ -139,7 +156,7 @@ Peer dependencies:
 
 Please note:
 
-- Batch is not yet supported
+- `httpBatchLink` is supported. Streaming batch links are not.
 - Subscriptions are not supported.
 
 ## Migrating from upstream
