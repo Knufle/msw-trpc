@@ -1,6 +1,7 @@
 {
   "include": ["src"],
   "compilerOptions": {
+    "rootDir": "../",
     "moduleResolution": "Bundler",
     "module": "esnext",
     "jsx": "react-jsx",
